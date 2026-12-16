@@ -2,295 +2,1176 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Мои заметки</title>
 
-  <!-- Ссылка на манифест: по ней браузер понимает, что это устанавливаемое PWA -->
-  <link rel="manifest" href="manifest.json">
-
-  <!-- Цвет темы для строки состояния на мобильных и для оформления браузера -->
+  <!-- Подключаем манифест PWA (пути относительные, чтобы работало в подпапке GitHub Pages) -->
+  <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#4f46e5">
 
-  <!-- Иконка вкладки и иконка для iOS (Safari не читает иконки из манифеста) -->
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- Иконки вкладки и iOS -->
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+  <!--
+    Ранняя установка темы до отрисовки страницы.
+    Нужна, чтобы при тёмной теме не мелькал светлый фон.
+  -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('notes_v2');
+        var mode = 'system';
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')) {
+            mode = parsed.theme;
+          }
+        }
+        var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = mode === 'system' ? (dark ? 'dark' : 'light') : mode;
+      } catch (e) { /* при ошибке остаётся светлая тема по умолчанию */ }
+    })();
+  </script>
 
   <style>
-    /* ---------- Базовые стили и цветовая схема ---------- */
+    /* ======================= Цветовые переменные ======================= */
     :root {
-      --accent: #4f46e5;        /* основной цвет темы */
-      --accent-dark: #4338ca;   /* цвет при наведении */
-      --bg: #f5f6fa;            /* фон страницы */
-      --card: #ffffff;          /* фон карточек */
-      --text: #1f2430;          /* основной текст */
-      --muted: #6b7280;         /* второстепенный текст */
-      --border: #e2e5ee;        /* рамки */
-      --danger: #dc2626;        /* цвет кнопки удаления */
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-2: #eef1f8;
+      --text: #14181f;
+      /* «Приглушённый» цвет подобран с запасом по контрасту (WCAG AA на фоне --bg) */
+      --muted: #5f6773;
+      --border: #e2e6ef;
+      --accent: #4f46e5;
+      --accent-2: #4338ca;
+      --on-accent: #ffffff;
+      --danger: #dc2626;
+      --dot: #ef4444;
+      --shadow: 0 8px 28px rgba(20, 25, 40, .10);
+      --radius: 14px;
+      color-scheme: light;
     }
 
+    /* Тёмная тема: те же имена переменных, другие значения */
+    html[data-theme="dark"] {
+      --bg: #0e1116;
+      --surface: #161b22;
+      --surface-2: #1e242e;
+      --text: #e6e9ef;
+      --muted: #9aa4b2;
+      --border: #2a323d;
+      --accent: #818cf8;
+      --accent-2: #a5b4fc;
+      --on-accent: #0b0e13;
+      --danger: #f87171;
+      --dot: #f87171;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+      color-scheme: dark;
+    }
+
+    /* ======================= Базовые стили ======================= */
     * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
 
     body {
       margin: 0;
-      min-height: 100vh;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-      display: flex;
-      justify-content: center;
-      padding: 24px 16px 48px;
+      font-size: 16px;
+      line-height: 1.45;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    /* Основной контейнер приложения */
+    button { font: inherit; color: inherit; }
+    input, select, textarea, button { font-family: inherit; }
+
+    /* Единый стиль фокуса для клавиатурной навигации */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ======================= Каркас приложения ======================= */
     .app {
       width: 100%;
-      max-width: 560px;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 0 14px calc(96px + env(safe-area-inset-bottom));
     }
 
-    /* Шапка с названием */
-    .app__header {
+    /* Шапка */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      margin: 0 -14px;
+      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+    }
+
+    .topbar__row {
       display: flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-
-    .app__logo {
-      width: 40px;
-      height: 40px;
-    }
-
-    .app__header h1 {
-      font-size: 1.5rem;
-      margin: 0;
-      font-weight: 650;
-    }
-
-    /* ---------- Форма добавления заметки ---------- */
-    .note-form {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 20px;
-    }
-
-    .note-form__input {
-      flex: 1;
-      min-width: 0;
-      padding: 12px 14px;
-      font-size: 1rem;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--card);
-      color: var(--text);
-      outline: none;
-    }
-
-    .note-form__input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, .15);
-    }
-
-    .note-form__button {
-      padding: 12px 20px;
-      font-size: 1rem;
-      font-weight: 600;
-      color: #fff;
-      background: var(--accent);
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .note-form__button:hover { background: var(--accent-dark); }
-    .note-form__button:active { transform: translateY(1px); }
-
-    /* ---------- Список заметок ---------- */
-    .notes {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
+      justify-content: space-between;
       gap: 10px;
     }
 
-    .note {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 14px 16px;
-      background: var(--card);
+    .topbar__row--sub { margin-top: 10px; }
+
+    .topbar__title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -.01em;
+    }
+
+    /* ======================= Переключатели (сегменты) ======================= */
+    .seg {
+      display: inline-flex;
+      padding: 3px;
+      gap: 2px;
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 999px;
     }
 
-    .note__text {
-      flex: 1;
-      /* Длинные слова и переносы строк не ломают вёрстку */
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-      line-height: 1.45;
-    }
-
-    /* Кнопка удаления (крестик) */
-    .note__delete {
-      flex: none;
-      width: 32px;
-      height: 32px;
-      line-height: 1;
-      font-size: 1.1rem;
-      color: var(--muted);
+    .seg__btn {
+      border: none;
       background: transparent;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: .85rem;
+      cursor: pointer;
+      color: var(--muted);
+      white-space: nowrap;
+      transition: background .15s, color .15s;
+    }
+
+    .seg__btn:hover { color: var(--text); }
+
+    .seg__btn--active,
+    .seg__btn--active:hover {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+    }
+
+    /* Вкладки «Список / Календарь» */
+    .tabs {
+      display: inline-flex;
+      padding: 3px;
+      gap: 2px;
+      background: var(--surface-2);
       border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .tab {
+      border: none;
+      background: transparent;
       border-radius: 8px;
+      padding: 7px 14px;
+      font-size: .9rem;
+      font-weight: 600;
+      color: var(--muted);
       cursor: pointer;
     }
 
-    .note__delete:hover {
-      color: var(--danger);
-      border-color: var(--danger);
-      background: #fef2f2;
+    .tab.is-active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
     }
 
-    /* Пустой список: подсказка вместо заметок */
-    .empty {
-      padding: 28px 16px;
-      text-align: center;
+    /* ======================= Общие кнопки ======================= */
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: .92rem;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text);
+      transition: background .15s, border-color .15s, color .15s;
+    }
+
+    .btn--sm { padding: 6px 12px; font-size: .85rem; }
+
+    .btn--primary {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
+    .btn--primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
+
+    .btn--ghost {
+      border-color: var(--border);
+      background: var(--surface);
       color: var(--muted);
-      background: var(--card);
-      border: 1px dashed var(--border);
+    }
+    .btn--ghost:hover { color: var(--text); border-color: var(--muted); }
+
+    .icon-btn {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: .95rem;
+      line-height: 1;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--muted); }
+    .icon-btn--danger:hover { color: var(--danger); border-color: var(--danger); }
+
+    /* ======================= Виды (вкладки) ======================= */
+    .view { padding-top: 16px; }
+
+    /* ======================= Поиск ======================= */
+    .search {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 1rem;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 12px;
+      outline: none;
+      appearance: none;
     }
+    .search::placeholder { color: var(--muted); }
+    .search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 
-    /* Подвал со счётчиком заметок */
-    .footer {
-      margin-top: 20px;
-      font-size: .85rem;
+    /* ======================= Фильтр по категориям ======================= */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 12px 2px 6px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: none;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
       color: var(--muted);
-      text-align: center;
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chip:hover { color: var(--text); }
+
+    .chip--active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
     }
 
-    /* Небольшой экран — уменьшаем отступы, кнопка остаётся удобной */
-    @media (max-width: 420px) {
-      .note-form { flex-wrap: wrap; }
-      .note-form__button { width: 100%; }
+    .chip--add { padding: 7px 12px; }
+
+    /* ======================= Список заметок ======================= */
+    .group__title {
+      margin: 18px 2px 8px;
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .card__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .card__actions {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: .72rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Цвета тегов проверены на контраст не ниже 4.5:1 в обеих темах */
+    .tag--type {
+      color: #3730a3;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+    }
+    html[data-theme="dark"] .tag--type { color: #c7d2fe; }
+
+    .tag--reminder {
+      color: #92400e;
+      background: color-mix(in srgb, #f59e0b 20%, transparent);
+    }
+    html[data-theme="dark"] .tag--reminder { color: #fbbf24; }
+
+    .card__body { min-width: 0; }
+
+    .card__text {
+      margin: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* Задача: чекбокс + текст */
+    .task-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .task-row__text { overflow-wrap: anywhere; }
+
+    /* Выполненная задача — зачёркнута и серая */
+    .task-row--done .task-row__text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    /* Чек-лист */
+    .checklist {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .checklist__item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .checklist__item--done .checklist__text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .checklist__text { overflow-wrap: anywhere; }
+
+    .checklist__progress {
+      font-size: .78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Чекбокс */
+    .check {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      margin: 1px 0 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Метаданные под записью */
+    .card__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      margin-top: 10px;
+      font-size: .74rem;
+      color: var(--muted);
+    }
+
+    /* Пустое состояние */
+    .empty {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    .empty__action { margin-top: 14px; }
+
+    /* ======================= Календарь ======================= */
+    .cal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .cal__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .cal__title {
+      font-weight: 700;
+      font-size: 1rem;
+      text-transform: capitalize;
+    }
+
+    .cal__grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .cal__dow {
+      text-align: center;
+      font-size: .7rem;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 4px 0;
+    }
+
+    .cal__day {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      font-size: .9rem;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .cal__day:hover { background: var(--surface-2); }
+
+    .cal__day--empty { cursor: default; }
+    .cal__day--empty:hover { background: transparent; }
+
+    .cal__day--today { border-color: var(--accent); font-weight: 700; }
+
+    .cal__day--selected,
+    .cal__day--selected:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+
+    /* Красная точка — в этот день есть записи */
+    .cal__dot {
+      position: absolute;
+      bottom: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--dot);
+    }
+
+    .cal__day--selected .cal__dot { background: var(--on-accent); }
+
+    /* Панель выбранного дня */
+    .day-panel { margin-top: 18px; }
+
+    .day-panel__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .day-panel__title { margin: 0; font-size: 1rem; }
+
+    /* ======================= Плавающая кнопка «Добавить» ======================= */
+    .fab {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+      font-size: .95rem;
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 40%, transparent);
+      cursor: pointer;
+    }
+    .fab:hover { background: var(--accent-2); }
+    .fab__plus { font-size: 1.2rem; line-height: 1; }
+
+    /* ======================= Модальное окно ======================= */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+      background: rgba(8, 10, 16, .5);
+    }
+
+    .overlay.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+      box-shadow: var(--shadow);
+    }
+
+    /* На большом экране — окно по центру */
+    @media (min-width: 640px) {
+      .overlay { align-items: center; padding: 20px; }
+      .modal { border-radius: 18px; border-bottom: 1px solid var(--border); max-height: 88vh; }
+    }
+
+    .modal__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .modal__title { margin: 0; font-size: 1.1rem; }
+
+    .form { display: flex; flex-direction: column; gap: 14px; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field__label { font-size: .82rem; font-weight: 600; color: var(--muted); }
+
+    .input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: .95rem;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+    .textarea { resize: vertical; min-height: 76px; }
+
+    .select-row { display: flex; gap: 8px; align-items: stretch; }
+    .select-row .input { flex: 1; }
+
+    /* Две колонки на широком экране */
+    .grid2 { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 480px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+
+    .items { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+
+    .item-row { display: flex; gap: 8px; }
+
+    .hint {
+      font-size: .76rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .modal__actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+
+    /* ======================= Всплывающее сообщение ======================= */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(88px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 20px);
+      z-index: 60;
+      max-width: min(90vw, 460px);
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: .86rem;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s, transform .2s;
+    }
+
+    .toast--show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ======================= Мелочи ======================= */
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <!-- Шапка приложения -->
-    <header class="app__header">
-      <img class="app__logo" src="icons/icon.svg" alt="Иконка приложения">
-      <h1>Мои заметки</h1>
+    <!-- ============ Шапка ============ -->
+    <header class="topbar">
+      <div class="topbar__row">
+        <h1 class="topbar__title">Мои заметки</h1>
+
+        <!-- Переключатель темы: светлая / как в системе / тёмная -->
+        <div class="seg" role="group" aria-label="Тема оформления">
+          <button type="button" class="seg__btn" data-action="set-theme" data-mode="light" title="Светлая тема">☀️</button>
+          <button type="button" class="seg__btn" data-action="set-theme" data-mode="system" title="Как в системе">💻</button>
+          <button type="button" class="seg__btn" data-action="set-theme" data-mode="dark" title="Тёмная тема">🌙</button>
+        </div>
+      </div>
+
+      <div class="topbar__row topbar__row--sub">
+        <div class="tabs" role="tablist" aria-label="Режим отображения">
+          <button type="button" id="tab-list" class="tab" role="tab" data-action="tab" data-tab="list">Список</button>
+          <button type="button" id="tab-calendar" class="tab" role="tab" data-action="tab" data-tab="calendar">Календарь</button>
+        </div>
+
+        <button type="button" class="btn btn--ghost btn--sm" data-action="go-today">Сегодня</button>
+      </div>
     </header>
 
-    <!-- Форма добавления: поле ввода + кнопка «Добавить» -->
-    <form class="note-form" id="note-form" autocomplete="off">
-      <input
-        class="note-form__input"
-        id="note-input"
-        type="text"
-        placeholder="Введите заметку…"
-        aria-label="Текст заметки"
-        maxlength="500"
-      >
-      <button class="note-form__button" type="submit">Добавить</button>
-    </form>
+    <!-- ============ Вид «Список» ============ -->
+    <section id="view-list" class="view" role="tabpanel" aria-label="Список заметок">
+      <input id="search-input" class="search" type="search" placeholder="Поиск по заметкам…" aria-label="Поиск по заметкам">
+      <div id="chips" class="chips" role="group" aria-label="Фильтр по категориям"></div>
+      <div id="list-body"></div>
+    </section>
 
-    <!-- Сюда JavaScript выводит список заметок -->
-    <ul class="notes" id="notes"></ul>
+    <!-- ============ Вид «Календарь» ============ -->
+    <section id="view-calendar" class="view" role="tabpanel" aria-label="Календарь" hidden>
+      <div class="cal">
+        <div class="cal__head">
+          <button type="button" class="icon-btn" data-action="cal-prev" aria-label="Предыдущий месяц">‹</button>
+          <div id="cal-title" class="cal__title"></div>
+          <button type="button" class="icon-btn" data-action="cal-next" aria-label="Следующий месяц">›</button>
+        </div>
+        <div id="cal-grid" class="cal__grid"></div>
+      </div>
 
-    <!-- Подсказка, когда заметок нет -->
-    <div class="empty" id="empty">Заметок пока нет. Добавьте первую!</div>
-
-    <!-- Счётчик заметок -->
-    <div class="footer" id="footer"></div>
+      <!-- Записи выбранного дня -->
+      <div id="day-panel" class="day-panel" hidden></div>
+    </section>
   </div>
+
+  <!-- Кнопка «+ Добавить» -->
+  <button type="button" class="fab" data-action="add" aria-label="Добавить запись">
+    <span class="fab__plus" aria-hidden="true">＋</span> Добавить
+  </button>
+
+  <!-- ============ Модальное окно формы ============ -->
+  <div id="overlay" class="overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal__head">
+        <h2 id="modal-title" class="modal__title">Новая запись</h2>
+        <button type="button" class="icon-btn" data-action="f-cancel" aria-label="Закрыть">✕</button>
+      </div>
+
+      <form id="edit-form" class="form" autocomplete="off">
+        <!-- Тип записи -->
+        <div class="field">
+          <span class="field__label">Тип</span>
+          <div class="seg seg--type" role="group" aria-label="Тип записи">
+            <button type="button" class="seg__btn" data-action="f-type" data-type="note">Заметка</button>
+            <button type="button" class="seg__btn" data-action="f-type" data-type="task">Задача</button>
+            <button type="button" class="seg__btn" data-action="f-type" data-type="checklist">Чек-лист</button>
+          </div>
+        </div>
+
+        <!-- Текст -->
+        <label class="field">
+          <span class="field__label">Текст</span>
+          <textarea id="f-text" class="input textarea" rows="3" maxlength="2000" placeholder="Что нужно запомнить?"></textarea>
+        </label>
+
+        <!-- Пункты чек-листа (показываются только для типа «Чек-лист») -->
+        <div id="f-checklist" class="field" hidden>
+          <span class="field__label">Пункты чек-листа</span>
+          <div id="f-items" class="items"></div>
+          <button type="button" class="btn btn--ghost btn--sm" data-action="f-add-item" style="align-self:flex-start;">＋ Пункт</button>
+        </div>
+
+        <div class="grid2">
+          <!-- Дата -->
+          <label class="field">
+            <span class="field__label">Дата</span>
+            <input id="f-date" type="date" class="input">
+          </label>
+
+          <!-- Категория -->
+          <label class="field">
+            <span class="field__label">Категория</span>
+            <div class="select-row">
+              <select id="f-category" class="input"></select>
+              <button type="button" class="icon-btn" data-action="add-category" title="Добавить категорию" aria-label="Добавить категорию">＋</button>
+            </div>
+          </label>
+        </div>
+
+        <!-- Напоминание -->
+        <label class="field">
+          <span class="field__label">Напоминание (необязательно)</span>
+          <div class="select-row">
+            <input id="f-reminder" type="datetime-local" class="input">
+            <button type="button" class="icon-btn" data-action="f-clear-reminder" title="Убрать напоминание" aria-label="Убрать напоминание">✕</button>
+          </div>
+          <span class="hint">⏰ Напоминания работают, только пока приложение открыто.</span>
+        </label>
+
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-action="f-cancel">Отмена</button>
+          <button type="submit" class="btn btn--primary">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Всплывающие сообщения -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <p style="padding:16px;text-align:center;">Для работы приложения нужен включённый JavaScript.</p>
+  </noscript>
 
   <script>
     'use strict';
 
-    // Ключ, под которым список заметок хранится в localStorage
-    const STORAGE_KEY = 'notes.v1';
+    /* ============================================================
+       КОНСТАНТЫ И ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+       ============================================================ */
 
-    // Ссылки на элементы страницы
-    const form = document.getElementById('note-form');
-    const input = document.getElementById('note-input');
-    const list = document.getElementById('notes');
-    const emptyBox = document.getElementById('empty');
-    const footer = document.getElementById('footer');
+    // Ключ хранилища. Все данные (заметки, категории, тема) лежат в одном объекте.
+    const STORAGE_KEY = 'notes_v2';
+    const DEFAULT_CATEGORIES = ['Личное', 'Работа', 'Идеи', 'Дом'];
+    const TYPE_LABELS = { note: 'Заметка', task: 'Задача', checklist: 'Чек-лист' };
+    const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-    // Массив заметок в памяти. Каждая заметка — объект { id, text }
-    let notes = loadNotes();
+    // Короткий уникальный идентификатор
+    function uid(prefix) {
+      return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    }
 
-    // ---------- Работа с хранилищем ----------
+    // Дата в формате YYYY-MM-DD по локальному времени (без сдвигов часового пояса)
+    function toISODate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + day;
+    }
 
-    // Читаем заметки из localStorage. Если данных нет или они битые — возвращаем пустой массив
-    function loadNotes() {
+    function todayISO() { return toISODate(new Date()); }
+
+    // Сдвиг даты на N дней (учитывает переходы месяца/года)
+    function shiftDaysISO(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return toISODate(d);
+    }
+
+    function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+
+    // Проверка, что строку можно превратить в дату
+    function isDateLike(value) {
+      if (value == null || value === '') return false;
+      return !isNaN(new Date(value).getTime());
+    }
+
+    // «16 декабря 2026» без лишнего «г.»
+    function formatDateHuman(dateStr) {
+      const p = String(dateStr).split('-').map(Number);
+      if (p.length !== 3 || !p[0]) return String(dateStr);
+      const d = new Date(p[0], p[1] - 1, p[2]);
+      return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
+    }
+
+    // Дата и время: «16.12.2026, 21:30»
+    function formatDateTime(value) {
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('ru-RU', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    // Значение для <input type="datetime-local"> из timestamp
+    function tsToLocalInput(ts) {
+      const d = new Date(ts);
+      const pad = n => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+        'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    // Из <input type="datetime-local"> в timestamp (или null)
+    function parseReminderInput(value) {
+      if (!value) return null;
+      const t = new Date(value).getTime();
+      return isNaN(t) ? null : t;
+    }
+
+    // Хелпер для создания DOM-узлов.
+    // ВАЖНО: текст всегда добавляется как текстовый узел — это защищает от XSS.
+    function h(tag, attrs) {
+      const node = document.createElement(tag);
+      if (attrs) {
+        Object.keys(attrs).forEach(key => {
+          const value = attrs[key];
+          if (value === undefined || value === null || value === false) return;
+          if (key === 'class') { node.className = value; }
+          else if (key === 'dataset') { Object.assign(node.dataset, value); }
+          else if (key === 'style' && typeof value === 'object') { Object.assign(node.style, value); }
+          else if (key === 'on' && typeof value === 'object') {
+            Object.keys(value).forEach(ev => node.addEventListener(ev, value[ev]));
+          }
+          else if (value === true) { node.setAttribute(key, ''); }
+          else { node.setAttribute(key, value); }
+        });
+      }
+      // Дочерние узлы: строки превращаем в текстовые узлы
+      for (let i = 2; i < arguments.length; i++) {
+        const child = arguments[i];
+        if (child === null || child === undefined || child === false) continue;
+        if (Array.isArray(child)) {
+          child.forEach(c => { if (c !== null && c !== undefined && c !== false) node.append(c instanceof Node ? c : document.createTextNode(String(c))); });
+        } else {
+          node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+        }
+      }
+      return node;
+    }
+
+    /* ============================================================
+       СОСТОЯНИЕ И ХРАНИЛИЩЕ
+       ============================================================ */
+
+    function defaultState() {
+      return { notes: [], categories: DEFAULT_CATEGORIES.slice(), theme: 'system' };
+    }
+
+    // Приводим запись к ожидаемой структуре (защита от старых/битых данных)
+    function normalizeNote(n) {
+      if (!n || typeof n !== 'object') return null;
+
+      const type = ['note', 'task', 'checklist'].indexOf(n.type) >= 0 ? n.type : 'note';
+      const text = typeof n.text === 'string' ? n.text : '';
+      const rawItems = Array.isArray(n.items) ? n.items : [];
+
+      // Запись без текста и без пунктов не имеет смысла
+      if (!text.trim() && !rawItems.length) return null;
+
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(n.date || '') ? n.date : todayISO();
+
+      const items = type === 'checklist'
+        ? rawItems.filter(i => i && typeof i.text === 'string').map(i => ({
+            id: typeof i.id === 'string' && i.id ? i.id : uid('i'),
+            text: i.text,
+            done: !!i.done
+          }))
+        : [];
+
+      const createdAt = isDateLike(n.createdAt) ? new Date(n.createdAt).toISOString() : new Date().toISOString();
+      const updatedAt = isDateLike(n.updatedAt) ? new Date(n.updatedAt).toISOString() : createdAt;
+
+      return {
+        id: typeof n.id === 'string' && n.id ? n.id : uid('n'),
+        text: text,
+        type: type,
+        date: date,
+        category: typeof n.category === 'string' && n.category.trim() ? n.category.trim() : 'Личное',
+        done: !!n.done,
+        items: items,
+        reminder: typeof n.reminder === 'number' && isFinite(n.reminder) ? n.reminder : null,
+        reminderFired: !!n.reminderFired,
+        createdAt: createdAt,
+        updatedAt: updatedAt
+      };
+    }
+
+    function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return [];
+        if (!raw) return defaultState();
+
         const parsed = JSON.parse(raw);
-        // Проверяем, что это действительно массив объектов с нужными полями
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter(n => n && typeof n.text === 'string' && n.text.trim() !== '');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaultState();
+
+        const state = defaultState();
+
+        if (Array.isArray(parsed.notes)) {
+          state.notes = parsed.notes.map(normalizeNote).filter(Boolean);
+        }
+        if (Array.isArray(parsed.categories)) {
+          const cats = parsed.categories
+            .filter(c => typeof c === 'string' && c.trim())
+            .map(c => c.trim());
+          if (cats.length) state.categories = Array.from(new Set(cats));
+        }
+        if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system') {
+          state.theme = parsed.theme;
+        }
+        return state;
       } catch (e) {
-        console.warn('Не удалось прочитать заметки из localStorage:', e);
-        return [];
+        console.warn('Не удалось прочитать данные из localStorage:', e);
+        return defaultState();
       }
     }
 
-    // Сохраняем текущий массив заметок в localStorage
-    function saveNotes() {
+    function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
-        console.warn('Не удалось сохранить заметки в localStorage:', e);
+        console.warn('Не удалось сохранить данные в localStorage:', e);
+        toast('Не удалось сохранить данные');
       }
     }
 
-    // ---------- Отрисовка интерфейса ----------
+    // Единственный источник правды
+    let state = loadState();
 
-    // Полностью перерисовываем список по массиву notes
-    function render() {
-      list.innerHTML = '';
+    // Состояние вида (не сохраняется между сеансами)
+    const view = {
+      tab: 'list',                    // 'list' | 'calendar'
+      month: startOfMonth(new Date()), // отображаемый месяц
+      selectedDate: null              // выбранный в календаре день
+    };
 
-      notes.forEach(note => {
-        const item = document.createElement('li');
-        item.className = 'note';
+    // Фильтры списка (не сохраняются)
+    const filters = { search: '', category: 'all' };
 
-        // Текст заметки. Используем textContent, а не innerHTML,
-        // чтобы пользовательский текст не мог сломать разметку (защита от XSS)
-        const text = document.createElement('span');
-        text.className = 'note__text';
-        text.textContent = note.text;
+    /* ============================================================
+       ССЫЛКИ НА ЭЛЕМЕНТЫ
+       ============================================================ */
+    const tabListBtn = document.getElementById('tab-list');
+    const tabCalBtn = document.getElementById('tab-calendar');
+    const viewList = document.getElementById('view-list');
+    const viewCalendar = document.getElementById('view-calendar');
+    const searchInput = document.getElementById('search-input');
+    const chips = document.getElementById('chips');
+    const listBody = document.getElementById('list-body');
+    const calTitle = document.getElementById('cal-title');
+    const calGrid = document.getElementById('cal-grid');
+    const dayPanel = document.getElementById('day-panel');
+    const overlay = document.getElementById('overlay');
+    const editForm = document.getElementById('edit-form');
+    const modalTitle = document.getElementById('modal-title');
+    const fText = document.getElementById('f-text');
+    const fChecklist = document.getElementById('f-checklist');
+    const fItems = document.getElementById('f-items');
+    const fDate = document.getElementById('f-date');
+    const fCategory = document.getElementById('f-category');
+    const fReminder = document.getElementById('f-reminder');
+    const toastEl = document.getElementById('toast');
 
-        // Кнопка удаления этой заметки
-        const del = document.createElement('button');
-        del.className = 'note__delete';
-        del.type = 'button';
-        del.title = 'Удалить заметку';
-        del.setAttribute('aria-label', 'Удалить заметку');
-        del.textContent = '✕';
-        del.addEventListener('click', () => deleteNote(note.id));
+    let editingId = null;   // id редактируемой записи (null — создание новой)
+    let formType = 'note';  // выбранный в форме тип
 
-        item.append(text, del);
-        list.appendChild(item);
+    /* ============================================================
+       ТЕМА
+       ============================================================ */
+
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+
+    // Итоговая тема с учётом режима «как в системе»
+    function resolveTheme() {
+      if (state.theme === 'system') return mql.matches ? 'dark' : 'light';
+      return state.theme;
+    }
+
+    function applyTheme() {
+      const resolved = resolveTheme();
+      const root = document.documentElement;
+      root.dataset.theme = resolved;
+      root.dataset.themeMode = state.theme;
+
+      // Подсвечиваем активную кнопку переключателя
+      document.querySelectorAll('[data-action="set-theme"]').forEach(btn => {
+        const active = btn.dataset.mode === state.theme;
+        btn.classList.toggle('seg__btn--active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
 
-      // Пустой список: показываем подсказку вместо заметок
-      emptyBox.style.display = notes.length === 0 ? 'block' : 'none';
-
-      // Склоняем слово «заметка» в зависимости от числа
-      footer.textContent = notes.length
-        ? 'Всего ' + notes.length + ' ' + plural(notes.length, 'заметка', 'заметки', 'заметок')
-        : '';
+      // Цвет системной панели браузера
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0e1116' : '#4f46e5');
     }
 
-    // Русские склонения: 1 заметка, 2 заметки, 5 заметок
+    function setTheme(mode) {
+      if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return;
+      state.theme = mode;
+      saveState();
+      applyTheme();
+    }
+
+    // Реагируем на смену системной темы только в режиме «как в системе»
+    mql.addEventListener('change', () => {
+      if (state.theme === 'system') applyTheme();
+    });
+
+    /* ============================================================
+       РЕНДЕР: ОБЩЕЕ
+       ============================================================ */
+
+    function render() {
+      applyTheme();
+      updateTabsUI();
+      renderCalendar();
+      renderChips();
+      renderListBody();
+    }
+
+    function updateTabsUI() {
+      const isList = view.tab === 'list';
+      tabListBtn.classList.toggle('is-active', isList);
+      tabCalBtn.classList.toggle('is-active', !isList);
+      tabListBtn.setAttribute('aria-selected', isList ? 'true' : 'false');
+      tabCalBtn.setAttribute('aria-selected', isList ? 'false' : 'true');
+      viewList.hidden = !isList;
+      viewCalendar.hidden = isList;
+    }
+
+    function setTab(tab) {
+      view.tab = tab === 'calendar' ? 'calendar' : 'list';
+      updateTabsUI();
+      if (view.tab === 'calendar') renderCalendar();
+    }
+
+    /* ============================================================
+       РЕНДЕР: КАЛЕНДАРЬ
+       ============================================================ */
+
+    function renderCalendar() {
+      const year = view.month.getFullYear();
+      const month = view.month.getMonth();
+
+      // Заголовок «Декабрь 2026»
+      const rawTitle = new Date(year, month, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+      calTitle.textContent = rawTitle.replace(/\s*г\.$/, '').charAt(0).toUpperCase() + rawTitle.replace(/\s*г\.$/, '').slice(1);
+
+      // Даты, на которые есть хотя бы одна запись
+      const datesWithNotes = new Set(state.notes.map(n => n.date));
+
+      calGrid.innerHTML = '';
+      // Шапка с днями недели (неделя начинается с понедельника)
+      WEEKDAYS.forEach(dow => calGrid.appendChild(h('div', { class: 'cal__dow' }, dow)));
+
+      const firstDay = new Date(year, month, 1);
+      const leadBlanks = (firstDay.getDay() + 6) % 7; // Сколько пустых клеток до 1-го числа
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      for (let i = 0; i < leadBlanks; i++) {
+        calGrid.appendChild(h('span', { class: 'cal__day cal__day--empty' }));
+      }
+
+      const today = todayISO();
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = toISODate(new Date(year, month, day));
+        const classes = ['cal__day'];
+        if (iso === today) classes.push('cal__day--today');
+        if (iso === view.selectedDate) classes.push('cal__day--selected');
+
+        const btn = h('button', {
+          type: 'button',
+          class: classes.join(' '),
+          dataset: { action: 'cal-day', date: iso },
+          'aria-label': formatDateHuman(iso) + (datesWithNotes.has(iso) ? ', есть записи' : ''),
+          'aria-pressed': iso === view.selectedDate ? 'true' : 'false'
+        }, String(day));
+
+        if (datesWithNotes.has(iso)) btn.appendChild(h('span', { class: 'cal__dot', 'aria-hidden': 'true' }));
+        calGrid.appendChild(btn);
+      }
+
+      // Добиваем последнюю неделю пустыми клетками
+      const totalCells = leadBlanks + daysInMonth;
+      const trailing = (7 - (totalCells % 7)) % 7;
+      for (let i = 0; i < trailing; i++) {
+        calGrid.appendChild(h('span', { class: 'cal__day cal__day--empty' }));
+      }
+
+      renderDayPanel();
+    }
+
+    // Записи выбранного дня (показываются под календарём)
+    function renderDayPanel() {
+      dayPanel.innerHTML = '';
+
+      if (!view.selectedDate) {
+        dayPanel.hidden = true;
+        return;
+      }
+      dayPanel.hidden = false;
+
+      const dateStr = view.selectedDate;
+      const notesForDay = state.notes.filter(n => n.date === dateStr);
+
+      dayPanel.appendChild(h('div', { class: 'day-panel__head' },
+        h('h3', { class: 'day-panel__title' }, formatDateHuman(dateStr) + ' · ' + notesForDay.length + ' ' + plural(notesForDay.length, 'запись', 'записи', 'записей')),
+        h('button', {
+          type: 'button', class: 'btn btn--ghost btn--sm',
+          dataset: { action: 'clear-day' }
+        }, 'Все записи')
+      ));
+
+      dayPanel.appendChild(notesContainer(notesForDay, 'На этот день записей нет', dateStr));
+    }
+
+    // «1 запись / 2 записи / 5 записей»
     function plural(n, one, few, many) {
       const mod10 = n % 10;
       const mod100 = n % 100;
@@ -299,45 +1180,660 @@
       return many;
     }
 
-    // ---------- Действия ----------
+    /* ============================================================
+       РЕНДЕР: СПИСОК
+       ============================================================ */
 
-    // Добавление заметки
-    function addNote(text) {
-      const clean = text.trim();
-      if (!clean) return; // пустые заметки не добавляем
+    function renderChips() {
+      chips.innerHTML = '';
 
-      notes.unshift({ id: String(Date.now()) + Math.random().toString(16).slice(2), text: clean });
-      saveNotes();
+      chips.appendChild(chipButton('Все', 'all', filters.category === 'all'));
+      state.categories.forEach(cat => {
+        chips.appendChild(chipButton(cat, cat, filters.category === cat));
+      });
+      chips.appendChild(h('button', {
+        type: 'button', class: 'chip chip--add',
+        dataset: { action: 'add-category' },
+        'aria-label': 'Добавить категорию'
+      }, '＋'));
+    }
+
+    function chipButton(label, value, active) {
+      return h('button', {
+        type: 'button',
+        class: 'chip' + (active ? ' chip--active' : ''),
+        dataset: { action: 'filter-cat', category: value },
+        'aria-pressed': active ? 'true' : 'false'
+      }, label);
+    }
+
+    // Список записей с учётом поиска и фильтра по категории
+    function renderListBody() {
+      listBody.innerHTML = '';
+
+      const query = filters.search.trim().toLowerCase();
+
+      const visible = state.notes.filter(note => {
+        if (filters.category !== 'all' && note.category !== filters.category) return false;
+        if (!query) return true;
+
+        // Поиск по тексту и по пунктам чек-листа, без учёта регистра
+        const haystack = [note.text]
+          .concat((note.items || []).map(i => i.text))
+          .join(' ')
+          .toLowerCase();
+        return haystack.indexOf(query) !== -1;
+      });
+
+      if (!visible.length) {
+        const filtered = query || filters.category !== 'all';
+        listBody.appendChild(h('div', { class: 'empty' },
+          filtered ? 'Ничего не найдено' : 'Записей пока нет. Нажмите «＋ Добавить», чтобы создать первую.'
+        ));
+        return;
+      }
+
+      // Группировка по датам
+      groupByDate(visible).forEach(group => {
+        listBody.appendChild(h('div', { class: 'group__title' }, group.label + ' · ' + group.notes.length));
+        group.notes.forEach(note => listBody.appendChild(buildCard(note)));
+      });
+    }
+
+    // Группирует записи по дате, сортируя по дате и времени создания (сначала новые)
+    function groupByDate(notes) {
+      const sorted = notes.slice().sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+        return (a.createdAt < b.createdAt) ? 1 : -1;
+      });
+
+      const groups = [];
+      sorted.forEach(note => {
+        const last = groups[groups.length - 1];
+        if (last && last.date === note.date) last.notes.push(note);
+        else groups.push({ date: note.date, notes: [note] });
+      });
+
+      groups.forEach(g => { g.label = dateGroupLabel(g.date); });
+      return groups;
+    }
+
+    function dateGroupLabel(dateStr) {
+      if (dateStr === todayISO()) return 'Сегодня';
+      if (dateStr === shiftDaysISO(-1)) return 'Вчера';
+      return formatDateHuman(dateStr);
+    }
+
+    // Контейнер со списком карточек (или пустым сообщением)
+    function notesContainer(notes, emptyText, emptyActionDate) {
+      const wrap = h('div', {});
+
+      if (!notes.length) {
+        const box = h('div', { class: 'empty' }, emptyText);
+        if (emptyActionDate) {
+          box.appendChild(h('div', { class: 'empty__action' },
+            h('button', {
+              type: 'button', class: 'btn btn--primary btn--sm',
+              dataset: { action: 'add', date: emptyActionDate }
+            }, '＋ Добавить на этот день')
+          ));
+        }
+        wrap.appendChild(box);
+        return wrap;
+      }
+
+      groupByDate(notes).forEach(group => {
+        wrap.appendChild(h('div', { class: 'group__title' }, group.label + ' · ' + group.notes.length));
+        group.notes.forEach(note => wrap.appendChild(buildCard(note)));
+      });
+      return wrap;
+    }
+
+    // Карточка одной записи
+    function buildCard(note) {
+      const card = h('article', { class: 'card', dataset: { id: note.id } });
+
+      // ---- Шапка карточки: тип, категория, напоминание, действия ----
+      const head = h('div', { class: 'card__head' });
+      head.appendChild(h('span', { class: 'tag tag--type' }, TYPE_LABELS[note.type] || 'Заметка'));
+      head.appendChild(h('span', { class: 'tag' }, note.category));
+
+      if (note.reminder) {
+        head.appendChild(h('span', { class: 'tag tag--reminder', title: 'Напоминание' },
+          '🔔 ' + formatDateTime(note.reminder)));
+      }
+
+      head.appendChild(h('div', { class: 'card__actions' },
+        h('button', {
+          type: 'button', class: 'icon-btn',
+          dataset: { action: 'edit', id: note.id },
+          title: 'Редактировать', 'aria-label': 'Редактировать запись'
+        }, '✏️'),
+        h('button', {
+          type: 'button', class: 'icon-btn icon-btn--danger',
+          dataset: { action: 'delete', id: note.id },
+          title: 'Удалить', 'aria-label': 'Удалить запись'
+        }, '🗑️')
+      ));
+      card.appendChild(head);
+
+      // ---- Тело карточки: зависит от типа ----
+      const body = h('div', { class: 'card__body' });
+
+      if (note.type === 'task') {
+        const row = h('label', { class: 'task-row' + (note.done ? ' task-row--done' : '') });
+        const cb = h('input', {
+          type: 'checkbox', class: 'check',
+          dataset: { action: 'toggle-task', id: note.id },
+          'aria-label': 'Отметить задачу выполненной'
+        });
+        cb.checked = note.done;
+        row.append(cb, h('span', { class: 'task-row__text' }, note.text));
+        body.appendChild(row);
+
+      } else if (note.type === 'checklist') {
+        if (note.text) body.appendChild(h('p', { class: 'card__text' }, note.text));
+
+        const total = note.items.length;
+        const done = note.items.filter(i => i.done).length;
+        if (total) body.appendChild(h('div', { class: 'checklist__progress' }, 'Выполнено ' + done + ' из ' + total));
+
+        const ul = h('ul', { class: 'checklist' });
+        note.items.forEach(item => {
+          const li = h('li', { class: 'checklist__item' + (item.done ? ' checklist__item--done' : '') });
+          const cb = h('input', {
+            type: 'checkbox', class: 'check',
+            dataset: { action: 'toggle-item', id: note.id, item: item.id },
+            'aria-label': 'Отметить пункт выполненным'
+          });
+          cb.checked = item.done;
+          li.append(cb, h('span', { class: 'checklist__text' }, item.text));
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+
+      } else {
+        body.appendChild(h('p', { class: 'card__text' }, note.text));
+      }
+      card.appendChild(body);
+
+      // ---- Метаданные: создано / изменено ----
+      const meta = h('div', { class: 'card__meta' });
+      meta.appendChild(h('span', {}, 'Создано: ' + formatDateTime(note.createdAt)));
+      if (note.updatedAt && note.updatedAt !== note.createdAt) {
+        meta.appendChild(h('span', {}, 'Изменено: ' + formatDateTime(note.updatedAt)));
+      }
+      card.appendChild(meta);
+
+      return card;
+    }
+
+    /* ============================================================
+       ДЕЙСТВИЯ С ЗАПИСЯМИ
+       ============================================================ */
+
+    // Отметить задачу выполненной / невыполненной
+    function toggleTask(id) {
+      const note = state.notes.find(n => n.id === id);
+      if (!note || note.type !== 'task') return;
+      note.done = !note.done;
+      note.updatedAt = new Date().toISOString();
+      saveState();
       render();
     }
 
-    // Удаление заметки по её id
+    // Отметить пункт чек-листа
+    function toggleItem(noteId, itemId) {
+      const note = state.notes.find(n => n.id === noteId);
+      if (!note || note.type !== 'checklist') return;
+      const item = note.items.find(i => i.id === itemId);
+      if (!item) return;
+      item.done = !item.done;
+      note.updatedAt = new Date().toISOString();
+      saveState();
+      render();
+    }
+
     function deleteNote(id) {
-      notes = notes.filter(n => n.id !== id);
-      saveNotes();
+      if (!window.confirm('Удалить эту запись?')) return;
+      state.notes = state.notes.filter(n => n.id !== id);
+      saveState();
       render();
+      toast('Удалено');
     }
 
-    // Отправка формы: обычный клик по кнопке или клавиша Enter
-    form.addEventListener('submit', event => {
-      event.preventDefault();   // не перезагружаем страницу
-      addNote(input.value);
-      input.value = '';
-      input.focus();            // возвращаем курсор в поле ввода
+    /* ============================================================
+       ФОРМА СОЗДАНИЯ / РЕДАКТИРОВАНИЯ
+       ============================================================ */
+
+    // Заполнить выпадающий список категорий
+    function fillCategorySelect(selected) {
+      fCategory.innerHTML = '';
+      state.categories.forEach(cat => {
+        fCategory.appendChild(h('option', { value: cat }, cat));
+      });
+      // Категория записи могла быть удалена — не теряем её при редактировании
+      if (selected && state.categories.indexOf(selected) === -1) {
+        fCategory.appendChild(h('option', { value: selected }, selected));
+      }
+      if (selected) fCategory.value = selected;
+    }
+
+    // Переключение типа в форме
+    function setFormType(type) {
+      formType = ['note', 'task', 'checklist'].indexOf(type) >= 0 ? type : 'note';
+
+      document.querySelectorAll('[data-action="f-type"]').forEach(btn => {
+        const active = btn.dataset.type === formType;
+        btn.classList.toggle('seg__btn--active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      fChecklist.hidden = formType !== 'checklist';
+      if (formType === 'checklist' && !fItems.children.length) addItemRow();
+    }
+
+    // Добавить строку пункта чек-листа (в форме)
+    function addItemRow(item) {
+      const row = h('div', {
+        class: 'item-row',
+        dataset: { itemId: item && item.id ? item.id : '', done: item && item.done ? '1' : '0' }
+      });
+      const input = h('input', {
+        type: 'text', class: 'input item-input',
+        maxlength: '500', placeholder: 'Пункт…'
+      });
+      if (item) input.value = item.text;
+
+      const remove = h('button', {
+        type: 'button', class: 'icon-btn icon-btn--danger',
+        dataset: { action: 'f-remove-item' },
+        'aria-label': 'Удалить пункт'
+      }, '✕');
+
+      row.append(input, remove);
+      fItems.appendChild(row);
+      if (!item) input.focus();
+    }
+
+    // Открыть форму. note — редактируемая запись, dateOverride — дата по умолчанию.
+    function openForm(note, dateOverride) {
+      editingId = note ? note.id : null;
+      modalTitle.textContent = note ? 'Редактирование' : 'Новая запись';
+
+      setFormType(note ? note.type : 'note');
+      fText.value = note ? note.text : '';
+
+      // Дата: у существующей записи её дата, иначе выбранный день или сегодня
+      fDate.value = note ? note.date : (dateOverride || view.selectedDate || todayISO());
+
+      // Категория: у существующей её категория, иначе текущий фильтр или первая
+      let defCategory = state.categories[0] || 'Личное';
+      if (filters.category !== 'all' && state.categories.indexOf(filters.category) !== -1) {
+        defCategory = filters.category;
+      }
+      fillCategorySelect(note ? note.category : defCategory);
+
+      // Напоминание
+      fReminder.value = note && note.reminder ? tsToLocalInput(note.reminder) : '';
+
+      // Пункты чек-листа
+      fItems.innerHTML = '';
+      if (note && note.type === 'checklist' && note.items.length) {
+        note.items.forEach(item => addItemRow(item));
+      } else if (formType === 'checklist') {
+        addItemRow();
+      }
+
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden', 'false');
+      // Фокус в поле ввода — небольшой таймаут нужен для мобильных браузеров
+      setTimeout(() => fText.focus(), 30);
+    }
+
+    function closeForm() {
+      overlay.classList.remove('open');
+      overlay.setAttribute('aria-hidden', 'true');
+      editingId = null;
+      fText.value = '';
+      fReminder.value = '';
+      fItems.innerHTML = '';
+    }
+
+    // Сбор и сохранение данных из формы
+    function saveForm(event) {
+      if (event) event.preventDefault();
+
+      const wasEditing = !!editingId;
+      const text = fText.value.trim();
+      const date = fDate.value || todayISO();
+      const category = fCategory.value || (state.categories[0] || 'Личное');
+
+      // Пункты чек-листа
+      let items = [];
+      if (formType === 'checklist') {
+        fItems.querySelectorAll('.item-row').forEach(row => {
+          const input = row.querySelector('.item-input');
+          const value = input ? input.value.trim() : '';
+          if (!value) return;
+          items.push({
+            id: row.dataset.itemId || uid('i'),
+            text: value,
+            done: row.dataset.done === '1'
+          });
+        });
+      }
+
+      // Проверки
+      if (!text) {
+        toast('Введите текст записи');
+        fText.focus();
+        return;
+      }
+      if (formType === 'checklist' && !items.length) {
+        toast('Добавьте хотя бы один пункт чек-листа');
+        return;
+      }
+
+      const reminder = parseReminderInput(fReminder.value);
+
+      // Если задано напоминание — заранее спрашиваем разрешение на уведомления
+      if (reminder !== null) ensureNotifyPermission();
+
+      const now = new Date().toISOString();
+
+      if (editingId) {
+        const note = state.notes.find(n => n.id === editingId);
+        if (note) {
+          note.text = text;
+          note.type = formType;
+          note.date = date;
+          note.category = category;
+          note.items = items;
+          if (formType !== 'task') note.done = false;
+          note.reminder = reminder;
+          note.reminderFired = false; // новое время — напоминание сработает снова
+          note.updatedAt = now;
+        }
+      } else {
+        state.notes.push({
+          id: uid('n'),
+          text: text,
+          type: formType,
+          date: date,
+          category: category,
+          done: false,
+          items: items,
+          reminder: reminder,
+          reminderFired: false,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+
+      saveState();
+      closeForm();
+      render();
+      toast(wasEditing ? 'Сохранено' : 'Добавлено');
+    }
+
+    // Добавление новой категории
+    function addCategoryFlow() {
+      const name = window.prompt('Название новой категории:');
+      if (name === null) return;
+
+      const clean = name.trim();
+      if (!clean) return;
+
+      if (state.categories.indexOf(clean) !== -1) {
+        toast('Такая категория уже есть');
+        if (overlay.classList.contains('open')) fillCategorySelect(clean);
+        return;
+      }
+
+      state.categories.push(clean);
+      saveState();
+
+      const keep = overlay.classList.contains('open') ? (fCategory.value || clean) : clean;
+      fillCategorySelect(keep);
+      renderChips();
+      toast('Категория «' + clean + '» добавлена');
+    }
+
+    /* ============================================================
+       НАПОМИНАНИЯ
+       ============================================================ */
+
+    // Запросить разрешение на системные уведомления (если ещё не спрашивали)
+    function ensureNotifyPermission() {
+      if (!('Notification' in window)) return;
+      if (Notification.permission === 'default') {
+        // Не ждём результат: пользователь может ответить позже
+        try { Notification.requestPermission(); } catch (e) { /* игнорируем */ }
+      }
+    }
+
+    // Показать уведомление о наступившем напоминании
+    function fireReminder(note) {
+      const body = note.text.length > 120 ? note.text.slice(0, 117) + '…' : note.text;
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          const n = new Notification('🔔 Напоминание', {
+            body: body,
+            icon: './icons/icon-192.png',
+            tag: 'note-' + note.id
+          });
+          n.onclick = () => { window.focus(); n.close(); };
+          return; // дублирующий тост не нужен
+        } catch (e) {
+          console.warn('Не удалось показать уведомление:', e);
+        }
+      }
+
+      // Запасной вариант — сообщение внутри страницы
+      toast('Напоминание: ' + body);
+    }
+
+    // Проверка наступивших напоминаний.
+    // ВАЖНО: сработает только пока вкладка открыта — таково ограничение PWA без сервера.
+    function checkReminders() {
+      const now = Date.now();
+      let changed = false;
+
+      state.notes.forEach(note => {
+        if (note.reminder && !note.reminderFired && note.reminder <= now) {
+          note.reminderFired = true;
+          changed = true;
+          fireReminder(note);
+        }
+      });
+
+      if (changed) {
+        saveState();
+        render();
+      }
+    }
+
+    /* ============================================================
+       ВСПЛЫВАЮЩИЕ СООБЩЕНИЯ
+       ============================================================ */
+    let toastTimer = null;
+
+    function toast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('toast--show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('toast--show'), 2600);
+    }
+
+    /* ============================================================
+       ОБРАБОТЧИКИ СОБЫТИЙ
+       ============================================================ */
+
+    // Клики по элементам с data-action
+    document.addEventListener('click', event => {
+      const target = event.target.closest('[data-action]');
+      if (!target) return;
+
+      const action = target.dataset.action;
+
+      switch (action) {
+        // Тема
+        case 'set-theme':
+          setTheme(target.dataset.mode);
+          break;
+
+        // Вкладки
+        case 'tab':
+          setTab(target.dataset.tab);
+          break;
+
+        case 'go-today':
+          goToday();
+          break;
+
+        // Календарь
+        case 'cal-prev':
+          view.month = new Date(view.month.getFullYear(), view.month.getMonth() - 1, 1);
+          renderCalendar();
+          break;
+
+        case 'cal-next':
+          view.month = new Date(view.month.getFullYear(), view.month.getMonth() + 1, 1);
+          renderCalendar();
+          break;
+
+        case 'cal-day':
+          view.selectedDate = target.dataset.date;
+          renderCalendar();
+          break;
+
+        case 'clear-day':
+          view.selectedDate = null;
+          setTab('list');
+          render();
+          break;
+
+        // Записи
+        case 'add':
+          openForm(null, target.dataset.date || null);
+          break;
+
+        case 'edit': {
+          const note = state.notes.find(n => n.id === target.dataset.id);
+          if (note) openForm(note);
+          break;
+        }
+
+        case 'delete':
+          deleteNote(target.dataset.id);
+          break;
+
+        // Фильтры
+        case 'filter-cat':
+          filters.category = target.dataset.category || 'all';
+          renderChips();
+          renderListBody();
+          break;
+
+        case 'add-category':
+          addCategoryFlow();
+          break;
+
+        // Форма
+        case 'f-type':
+          setFormType(target.dataset.type);
+          break;
+
+        case 'f-add-item':
+          addItemRow();
+          break;
+
+        case 'f-remove-item': {
+          const row = target.closest('.item-row');
+          if (row) row.remove();
+          break;
+        }
+
+        case 'f-clear-reminder':
+          fReminder.value = '';
+          break;
+
+        case 'f-cancel':
+          closeForm();
+          break;
+
+        default:
+          break;
+      }
     });
 
-    // Первая отрисовка при запуске
+    // Отметка чекбоксов (задачи и пункты чек-листа)
+    document.addEventListener('change', event => {
+      const el = event.target;
+      if (!el || !el.dataset) return;
+
+      if (el.dataset.action === 'toggle-task') toggleTask(el.dataset.id);
+      else if (el.dataset.action === 'toggle-item') toggleItem(el.dataset.id, el.dataset.item);
+    });
+
+    // Поиск в реальном времени
+    searchInput.addEventListener('input', () => {
+      filters.search = searchInput.value;
+      renderListBody();
+    });
+
+    // Отправка формы
+    editForm.addEventListener('submit', saveForm);
+
+    // Закрытие модального окна по клику на затемнённый фон
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) closeForm();
+    });
+
+    // Закрытие по Escape
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && overlay.classList.contains('open')) closeForm();
+    });
+
+    // Возвращаемся к проверке напоминаний, когда вкладка снова активна
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkReminders();
+    });
+
+    /* ============================================================
+       «СЕГОДНЯ»
+       ============================================================ */
+    function goToday() {
+      if (view.tab === 'calendar') {
+        view.month = startOfMonth(new Date());
+        view.selectedDate = todayISO();
+        renderCalendar();
+      } else {
+        // В списке: сбрасываем поиск и фильтр, поднимаемся к началу
+        filters.search = '';
+        filters.category = 'all';
+        searchInput.value = '';
+        renderChips();
+        renderListBody();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    /* ============================================================
+       СТАРТ
+       ============================================================ */
     render();
+    checkReminders();
+    setInterval(checkReminders, 15000); // проверка напоминаний раз в 15 секунд
 
-    // ---------- PWA: подключение Service Worker ----------
-
-    // Service Worker работает по http(s) или на localhost.
-    // При открытии файла напрямую (file://) регистрации не будет — это нормально.
+    // Регистрация Service Worker (работает по http/https; при file:// пропускается)
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('service-worker.js')
-          .catch(err => console.warn('Service Worker не зарегистрирован:', err));
+        navigator.serviceWorker.register('./service-worker.js').catch(err => {
+          console.warn('Service Worker не зарегистрирован:', err);
+        });
       });
     }
   </script>
