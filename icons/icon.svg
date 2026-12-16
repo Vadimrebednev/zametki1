@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Мои заметки">
+  <!-- Фон иконки: скруглённый квадрат цвета темы -->
+  <rect width="512" height="512" rx="112" fill="#4f46e5"/>
+
+  <!-- Лист заметки -->
+  <rect x="128" y="96" width="256" height="320" rx="28" fill="#ffffff"/>
+
+  <!-- Строки текста на листе -->
+  <rect x="168" y="160" width="176" height="24" rx="12" fill="#4f46e5" opacity="0.85"/>
+  <rect x="168" y="216" width="176" height="20" rx="10" fill="#c7c9f5"/>
+  <rect x="168" y="264" width="176" height="20" rx="10" fill="#c7c9f5"/>
+  <rect x="168" y="312" width="112" height="20" rx="10" fill="#c7c9f5"/>
+
+  <!-- Карандаш в правом нижнем углу -->
+  <g transform="translate(332 300) rotate(-45)">
+    <rect x="0" y="0" width="36" height="132" rx="10" fill="#f59e0b"/>
+    <rect x="0" y="18" width="36" height="18" fill="#ffffff" opacity="0.65"/>
+    <path d="M0 132 L18 176 L36 132 Z" fill="#e0e7ff"/>
+    <path d="M12 152 L18 176 L24 152 Z" fill="#1f2430"/>
+  </g>
+</svg>

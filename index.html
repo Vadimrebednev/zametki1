@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мои заметки</title>
+
+  <!-- Ссылка на манифест: по ней браузер понимает, что это устанавливаемое PWA -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Цвет темы для строки состояния на мобильных и для оформления браузера -->
+  <meta name="theme-color" content="#4f46e5">
+
+  <!-- Иконка вкладки и иконка для iOS (Safari не читает иконки из манифеста) -->
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <style>
+    /* ---------- Базовые стили и цветовая схема ---------- */
+    :root {
+      --accent: #4f46e5;        /* основной цвет темы */
+      --accent-dark: #4338ca;   /* цвет при наведении */
+      --bg: #f5f6fa;            /* фон страницы */
+      --card: #ffffff;          /* фон карточек */
+      --text: #1f2430;          /* основной текст */
+      --muted: #6b7280;         /* второстепенный текст */
+      --border: #e2e5ee;        /* рамки */
+      --danger: #dc2626;        /* цвет кнопки удаления */
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px 48px;
+    }
+
+    /* Основной контейнер приложения */
+    .app {
+      width: 100%;
+      max-width: 560px;
+    }
+
+    /* Шапка с названием */
+    .app__header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .app__logo {
+      width: 40px;
+      height: 40px;
+    }
+
+    .app__header h1 {
+      font-size: 1.5rem;
+      margin: 0;
+      font-weight: 650;
+    }
+
+    /* ---------- Форма добавления заметки ---------- */
+    .note-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .note-form__input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      outline: none;
+    }
+
+    .note-form__input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, .15);
+    }
+
+    .note-form__button {
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .note-form__button:hover { background: var(--accent-dark); }
+    .note-form__button:active { transform: translateY(1px); }
+
+    /* ---------- Список заметок ---------- */
+    .notes {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .note {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .note__text {
+      flex: 1;
+      /* Длинные слова и переносы строк не ломают вёрстку */
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+
+    /* Кнопка удаления (крестик) */
+    .note__delete {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      line-height: 1;
+      font-size: 1.1rem;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .note__delete:hover {
+      color: var(--danger);
+      border-color: var(--danger);
+      background: #fef2f2;
+    }
+
+    /* Пустой список: подсказка вместо заметок */
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    /* Подвал со счётчиком заметок */
+    .footer {
+      margin-top: 20px;
+      font-size: .85rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Небольшой экран — уменьшаем отступы, кнопка остаётся удобной */
+    @media (max-width: 420px) {
+      .note-form { flex-wrap: wrap; }
+      .note-form__button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Шапка приложения -->
+    <header class="app__header">
+      <img class="app__logo" src="icons/icon.svg" alt="Иконка приложения">
+      <h1>Мои заметки</h1>
+    </header>
+
+    <!-- Форма добавления: поле ввода + кнопка «Добавить» -->
+    <form class="note-form" id="note-form" autocomplete="off">
+      <input
+        class="note-form__input"
+        id="note-input"
+        type="text"
+        placeholder="Введите заметку…"
+        aria-label="Текст заметки"
+        maxlength="500"
+      >
+      <button class="note-form__button" type="submit">Добавить</button>
+    </form>
+
+    <!-- Сюда JavaScript выводит список заметок -->
+    <ul class="notes" id="notes"></ul>
+
+    <!-- Подсказка, когда заметок нет -->
+    <div class="empty" id="empty">Заметок пока нет. Добавьте первую!</div>
+
+    <!-- Счётчик заметок -->
+    <div class="footer" id="footer"></div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // Ключ, под которым список заметок хранится в localStorage
+    const STORAGE_KEY = 'notes.v1';
+
+    // Ссылки на элементы страницы
+    const form = document.getElementById('note-form');
+    const input = document.getElementById('note-input');
+    const list = document.getElementById('notes');
+    const emptyBox = document.getElementById('empty');
+    const footer = document.getElementById('footer');
+
+    // Массив заметок в памяти. Каждая заметка — объект { id, text }
+    let notes = loadNotes();
+
+    // ---------- Работа с хранилищем ----------
+
+    // Читаем заметки из localStorage. Если данных нет или они битые — возвращаем пустой массив
+    function loadNotes() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        // Проверяем, что это действительно массив объектов с нужными полями
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(n => n && typeof n.text === 'string' && n.text.trim() !== '');
+      } catch (e) {
+        console.warn('Не удалось прочитать заметки из localStorage:', e);
+        return [];
+      }
+    }
+
+    // Сохраняем текущий массив заметок в localStorage
+    function saveNotes() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+      } catch (e) {
+        console.warn('Не удалось сохранить заметки в localStorage:', e);
+      }
+    }
+
+    // ---------- Отрисовка интерфейса ----------
+
+    // Полностью перерисовываем список по массиву notes
+    function render() {
+      list.innerHTML = '';
+
+      notes.forEach(note => {
+        const item = document.createElement('li');
+        item.className = 'note';
+
+        // Текст заметки. Используем textContent, а не innerHTML,
+        // чтобы пользовательский текст не мог сломать разметку (защита от XSS)
+        const text = document.createElement('span');
+        text.className = 'note__text';
+        text.textContent = note.text;
+
+        // Кнопка удаления этой заметки
+        const del = document.createElement('button');
+        del.className = 'note__delete';
+        del.type = 'button';
+        del.title = 'Удалить заметку';
+        del.setAttribute('aria-label', 'Удалить заметку');
+        del.textContent = '✕';
+        del.addEventListener('click', () => deleteNote(note.id));
+
+        item.append(text, del);
+        list.appendChild(item);
+      });
+
+      // Пустой список: показываем подсказку вместо заметок
+      emptyBox.style.display = notes.length === 0 ? 'block' : 'none';
+
+      // Склоняем слово «заметка» в зависимости от числа
+      footer.textContent = notes.length
+        ? 'Всего ' + notes.length + ' ' + plural(notes.length, 'заметка', 'заметки', 'заметок')
+        : '';
+    }
+
+    // Русские склонения: 1 заметка, 2 заметки, 5 заметок
+    function plural(n, one, few, many) {
+      const mod10 = n % 10;
+      const mod100 = n % 100;
+      if (mod10 === 1 && mod100 !== 11) return one;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+      return many;
+    }
+
+    // ---------- Действия ----------
+
+    // Добавление заметки
+    function addNote(text) {
+      const clean = text.trim();
+      if (!clean) return; // пустые заметки не добавляем
+
+      notes.unshift({ id: String(Date.now()) + Math.random().toString(16).slice(2), text: clean });
+      saveNotes();
+      render();
+    }
+
+    // Удаление заметки по её id
+    function deleteNote(id) {
+      notes = notes.filter(n => n.id !== id);
+      saveNotes();
+      render();
+    }
+
+    // Отправка формы: обычный клик по кнопке или клавиша Enter
+    form.addEventListener('submit', event => {
+      event.preventDefault();   // не перезагружаем страницу
+      addNote(input.value);
+      input.value = '';
+      input.focus();            // возвращаем курсор в поле ввода
+    });
+
+    // Первая отрисовка при запуске
+    render();
+
+    // ---------- PWA: подключение Service Worker ----------
+
+    // Service Worker работает по http(s) или на localhost.
+    // При открытии файла напрямую (file://) регистрации не будет — это нормально.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('service-worker.js')
+          .catch(err => console.warn('Service Worker не зарегистрирован:', err));
+      });
+    }
+  </script>
+</body>
+</html>
